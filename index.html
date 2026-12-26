@@ -25112,10 +25112,12 @@ function toggleTheme(){ applyTheme(document.body.classList.contains('dark')?'lig
     }
     const chips = chipList(d, ok);
     if (!ok && d.q) chips.unshift('<span class="ins-c wait">⏳ بنجيب بياناته دلوقتي</span>');
-    if (!ok && admin && (d.st === 'not_business' || d.st === 'not_found' || d.st === 'error'))
-      chips.unshift('<span class="ins-c wait" style="cursor:pointer" onclick="openUsernameReview()">⚠️ '
-        + (d.st === 'not_found' ? 'الحساب مش موجود' : d.st === 'not_business' ? 'إنستجرام شخصي أو يوزر غلط' : 'مش قادرين نوصله')
-        + ' — في 🔎 مراجعة اليوزرات</span>');
+    if (!ok && admin && d.st === 'not_found' && (d.nf || 0) >= 2)
+      chips.unshift('<span class="ins-c wait" style="cursor:pointer" onclick="openUsernameReview()">⚠️ الحساب مش موجود (اتأكد مرتين) — في 🔎 مراجعة اليوزرات</span>');
+    else if (!ok && admin && (d.st === 'not_found' || d.st === 'recheck'))
+      chips.unshift('<span class="ins-c muted">🔁 بنتأكد تاني إن الحساب شغال</span>');
+    else if (!ok && admin && d.st === 'unverified')
+      chips.unshift('<span class="ins-c muted">🔒 إنستجرام شخصي — هنجرب تاني</span>');
     if (chips.length) html += '<div class="ins-chips">' + chips.join('') + '</div>';
     const vids = ok && Array.isArray(d.tv) ? d.tv : [];
     if (vids.length) html += '<div class="ins-strip">' + vids.map(vidTile).join('') + '</div>';
@@ -25270,8 +25272,9 @@ function toggleTheme(){ applyTheme(document.body.classList.contains('dark')?'lig
     }
     const row = p => {
       const d = done[p] || {}, qq = q[p] || {};
-      return '<tr><td>' + h(PLAT_AR[p]) + '</td><td><b>' + (d.ok || 0).toLocaleString() + '</b></td><td>' + ((d.not_business || 0) + (d.not_found || 0) + (d.private || 0)).toLocaleString()
-        + '</td><td>' + ((d.error || 0) + (d.blocked || 0)).toLocaleString() + '</td><td>' + ((qq.urgent || 0)).toLocaleString() + '</td><td>' + ((qq.waiting || 0) + (qq.retry_later || 0)).toLocaleString() + '</td></tr>';
+      return '<tr><td>' + h(PLAT_AR[p]) + '</td><td><b>' + (d.ok || 0).toLocaleString() + '</b></td><td>' + ((d.unverified || 0) + (d.private || 0) + (d.not_business || 0)).toLocaleString()
+        + '</td><td>' + (d.not_found || 0).toLocaleString()
+        + '</td><td>' + ((d.error || 0) + (d.blocked || 0) + (d.recheck || 0)).toLocaleString() + '</td><td>' + ((qq.urgent || 0)).toLocaleString() + '</td><td>' + ((qq.waiting || 0) + (qq.retry_later || 0)).toLocaleString() + '</td></tr>';
     };
     box.querySelector('.insm-bd').innerHTML = warn
       + '<div><div style="display:flex;justify-content:space-between;font-weight:800;margin-bottom:6px"><span>اتجابت بيانات ' + totalOk.toLocaleString() + ' من ' + inApi.toLocaleString() + ' مؤكد</span><span>' + pct + '%</span></div><div class="insm-prog"><i style="width:' + pct + '%"></i></div></div>'
@@ -25280,10 +25283,15 @@ function toggleTheme(){ applyTheme(document.body.classList.contains('dark')?'lig
       + '<div class="ins-k"><b>' + (s.with_videos || 0).toLocaleString() + '</b><span>بفيديوهات</span></div>'
       + '<div class="ins-k hot"><b>' + (s.last_24h || 0).toLocaleString() + '</b><span>آخر 24 ساعة</span></div>'
       + '<div class="ins-k"><b>' + h(ago(s.last_ok_at) || '—') + '</b><span>آخر واحد</span></div></div>'
-      + '<table class="insm-tb"><tr><th>المنصة</th><th>✅ تمام</th><th>🔒 شخصي/مش موجود</th><th>⚠️ هيتعاد</th><th>⚡ مؤكد جديد</th><th>⏳ في الطابور</th></tr>'
+      + '<table class="insm-tb"><tr><th>المنصة</th><th>✅ تمام</th><th>🔒 شخصي</th><th>❌ مش موجود</th><th>🔁 هيتعاد</th><th>⚡ مؤكد جديد</th><th>⏳ في الطابور</th></tr>'
       + row('instagram') + row('tiktok') + row('snapchat') + '</table>'
       + '<div class="insm-ft"><span>⚡ أي حد بيتأكد بيتجاب له في دقايق · وكل بروفايل بيتحدّث تلقائي كل ' + h(st.enrich2_refresh_days || 7) + ' أيام</span>'
       + '<button class="insm-btn light" onclick="openInsightsStatus()">🔄 تحديث</button></div>'
+      + '<div class="insm-grid">'
+      + '<div class="ins-k"><b>' + (s.checking_again || 0).toLocaleString() + '</b><span>🔁 بنتأكد تاني (6 ساعات)</span></div>'
+      + '<div class="ins-k" style="cursor:pointer" onclick="openUsernameReview()"><b>' + (s.username_review || 0).toLocaleString() + '</b><span>🔎 مراجعة اليوزرات</span></div>'
+      + '<div class="ins-k" style="cursor:pointer" data-ins-closed><b>' + (s.closed || 0).toLocaleString() + '</b><span>🗄️ الأرشيف (مقفول ومالوش إثبات)</span></div></div>'
+      + '<div id="insClosed"></div>'
       + '<div id="insFx"><div class="insm-sec">📝 التصحيحات التلقائية</div><div style="padding:10px 0;color:var(--muted)">⏳ ...</div></div>';
     loadFixes();
   };
@@ -25310,9 +25318,31 @@ function toggleTheme(){ applyTheme(document.body.classList.contains('dark')?'lig
   }, true);
 
 
+
+  // 🗄️ الأرشيف: الحسابات المقفولة (اتأكد مرتين) اللي مالهاش إثبات — تترجع بدوسة
+  async function loadClosed(){
+    const box = document.getElementById('insClosed'); if (!box) return;
+    box.innerHTML = '<div style="color:var(--muted);padding:6px 0">⏳ ...</div>';
+    let r; try { r = await post({ op: 'closed_list', limit: 150 }); } catch (e) { box.textContent = '❌ ' + e.message; return; }
+    box.innerHTML = '<div class="insm-sec">🗄️ الأرشيف — ' + (r.total || 0).toLocaleString() + ' حساب مقفول (اتشالوا من السيستم والـ API)</div>'
+      + '<div class="insm-fx" style="margin-top:10px">' + ((r.rows || []).map(x =>
+        '<div class="insm-fxr"><span>🗄️</span><div><b>@' + h(String(x.handle || x.uid).replace(/^@/, '')) + '</b> · ' + h(PLAT_AR[String(x.uid).split(':')[0]] || '')
+        + (n(x.followers) ? ' · 👥 ' + big(x.followers) : '') + (x.staff ? ' · 🙋 ' + h(x.staff) : '')
+        + '<div class="ins-w">' + h(x.reason || '') + ' · ' + h(ago(x.closed_at)) + '</div></div>'
+        + '<button data-ins-restore="' + h(x.uid) + '">↩️ رجّعه</button></div>').join('')
+        || '<div style="color:var(--muted);padding:8px 0">الأرشيف فاضي.</div>') + '</div>';
+  }
+  document.addEventListener('click', async ev => {
+    if (ev.target.closest && ev.target.closest('[data-ins-closed]')) { ev.preventDefault(); loadClosed(); return; }
+    const b = ev.target.closest && ev.target.closest('[data-ins-restore]'); if (!b) return;
+    ev.preventDefault(); b.disabled = true; b.textContent = '⏳';
+    try { await post({ op: 'restore', uid: b.getAttribute('data-ins-restore') }); b.outerHTML = '<span class="ins-w">رجع ✓ — هتتجاب بياناته</span>'; }
+    catch (e) { b.textContent = '❌ ' + e.message; b.disabled = false; }
+  }, true);
+
   // ═══ 🔎 مراجعة اليوزرات ═══
   const RV = { kind: null, offset: 0, rows: [], total: 0, by: {} };
-  const RV_WHY = { not_found: '❌ الحساب مش موجود على المنصة — غالبًا اليوزر غلط',
+  const RV_WHY = { not_found: '❌ المنصة قالت إن الحساب مش موجود — اتأكدنا مرتين. غالبًا اليوزر اتربط غلط',
                    not_business: '🔒 إنستجرام: حساب شخصي أو اليوزر غلط',
                    error: '⚠️ مش قادرين نوصله بعد كذا محاولة' };
   const PCOL = { instagram: '#E1306C', tiktok: '#111', snapchat: '#E6C200' };
@@ -25333,7 +25363,7 @@ function toggleTheme(){ applyTheme(document.body.classList.contains('dark')?'lig
     RV.kind = kind || null; RV.offset = 0; RV.rows = [];
     box.innerHTML = '<div class="insm-hd" style="flex-direction:column;align-items:stretch"><button class="insm-x" onclick="insClose()">×</button>'
       + '<div class="insm-nm">🔎 مراجعة اليوزرات</div>'
-      + '<div class="insm-src" style="margin-top:4px">حسابات مؤكدة بس ماقدرناش نجيب بياناتها — <b>مش بتروح للـ API</b> لحد ما تصحّحها أو تأكد إنها صح. أول ما تصحّح، البيانات بتتجاب في دقايق وبيرجع للـ API.</div>'
+      + '<div class="insm-src" style="margin-top:4px">حسابات <b>ليها إثبات</b> (موظفة رفعت صورة / اتأكدت) والمنصة قالت إن اليوزر مش موجود — <b>مرتين بينهم 6 ساعات</b>. مش بتروح للـ API لحد ما تصحّحها. أول ما تصحّح، البيانات بتتجاب في دقايق وبيرجع للـ API. (المقفول اللي مالوش إثبات بيروح 🗄️ الأرشيف لوحده)</div>'
       + '<div class="rv-flt" id="rvFlt"></div></div><div class="insm-bd"><div class="rv-grid" id="rvGrid"><div style="color:var(--muted)">⏳ بنحمّل...</div></div><div class="rv-more" id="rvMore"></div></div>';
     document.getElementById('insModal').classList.add('show');
     await rvLoad(true);
