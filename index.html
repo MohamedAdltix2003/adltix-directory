@@ -7548,6 +7548,7 @@
     <button class="admin-btn secondary" onclick="openStaffManager()">👥 إدارة الفريق</button>
     <button class="admin-btn secondary" onclick="openMailSettings()">📧 تقارير الإيميل</button>
     <button class="admin-btn secondary" onclick="exportCSV()">⬇️ تصدير النتائج</button>
+    <button class="admin-btn secondary" onclick="openInsightsStatus()">📊 بيانات البروفايلات</button>
     <span class="spacer"></span>
     <span style="font-size:12px;color:var(--muted);font-weight:600">👤 <span id="adminName">أدمن</span></span>
   </div>
@@ -24827,6 +24828,475 @@ function applyTheme(t){ document.body.classList.toggle('dark', t==='dark'); var 
 function toggleTheme(){ applyTheme(document.body.classList.contains('dark')?'light':'dark'); }
 (function(){ var t='light'; try{ t=localStorage.getItem('adltix_theme')||'light'; }catch(e){} applyTheme(t); })();
 
+</script>
+
+
+<!-- ═══════════════════════════════════════════════════════════
+     📊 بيانات البروفايل على كل كارت (profile-insights)
+     • بتتجاب للكروت القريبة من الشاشة بس، دفعة واحدة → مفيش لاج
+     • الكارت بيترسم زي ما هو فورًا، والبيانات بتتحط فوقه
+     • المؤكدين بس هما اللي ليهم بيانات (نفس قاعدة الـ API)
+     ═══════════════════════════════════════════════════════════ -->
+<style>
+  .ins{margin:-2px 0 12px;display:flex;flex-direction:column;gap:9px;animation:insIn .35s ease both}
+  @keyframes insIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .ins-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:6px}
+  .ins-k{background:linear-gradient(180deg,rgba(239,94,30,.07),rgba(239,94,30,.02));border:1px solid rgba(239,94,30,.16);
+         border-radius:12px;padding:7px 6px 6px;text-align:center;min-width:0}
+  .ins-k b{display:block;font-size:15px;font-weight:800;color:var(--ink);letter-spacing:-.3px;line-height:1.15;direction:ltr}
+  .ins-k span{display:block;font-size:10.5px;font-weight:700;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ins-k.hot{background:linear-gradient(180deg,rgba(213,255,42,.28),rgba(213,255,42,.08));border-color:rgba(140,170,0,.35)}
+  .ins-chips{display:flex;flex-wrap:wrap;gap:5px}
+  .ins-c{font-size:11px;font-weight:800;color:var(--ink);background:rgba(127,127,140,.10);border:1px solid var(--line);
+         padding:3px 9px;border-radius:999px;display:inline-flex;align-items:center;gap:4px;line-height:1.5}
+  .ins-c.ok{background:rgba(29,155,240,.10);border-color:rgba(29,155,240,.3);color:#1677c9}
+  .ins-c.wait{background:rgba(255,184,0,.12);border-color:rgba(255,184,0,.35);color:#9a6a00}
+  .ins-c.muted{color:var(--muted);font-weight:700}
+  .ins-vids{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .ins-v{position:relative;aspect-ratio:9/13;border-radius:11px;overflow:hidden;background:#151219;cursor:pointer;display:block}
+  .ins-v img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .35s ease}
+  .ins-v:hover img{transform:scale(1.06)}
+  .ins-v .ins-vv{position:absolute;inset:auto 0 0 0;padding:14px 6px 5px;font-size:11px;font-weight:800;color:#fff;direction:ltr;
+             background:linear-gradient(0deg,rgba(0,0,0,.72),transparent);display:flex;gap:4px;align-items:center;justify-content:center}
+  .ins-v .ins-nt{position:absolute;inset:0;display:grid;place-items:center;font-size:22px;color:#fff;opacity:.75}
+  .ins-more{all:unset;cursor:pointer;text-align:center;font-size:12px;font-weight:800;color:#C6432D;padding:6px;border-radius:10px;
+            border:1px dashed rgba(198,67,45,.35)}
+  .ins-more:hover{background:rgba(198,67,45,.06)}
+  body.dark .ins-more{color:#FF8163;border-color:rgba(255,129,99,.4)}
+
+  /* ── النافذة ── */
+  #insModal{display:none;position:fixed;inset:0;z-index:120;background:rgba(15,12,30,.66);backdrop-filter:blur(6px);
+            align-items:flex-start;justify-content:center;padding:28px 14px;overflow:auto}
+  #insModal.show{display:flex}
+  .insm{width:min(860px,100%);background:#fff;border-radius:22px;box-shadow:0 30px 80px rgba(0,0,0,.35);overflow:hidden;
+        animation:insIn .25s ease both;color:var(--ink)}
+  body.dark .insm{background:#1A161C}
+  .insm-hd{display:flex;gap:14px;align-items:center;padding:20px 22px;background:linear-gradient(120deg,rgba(239,94,30,.12),rgba(213,255,42,.14));position:relative}
+  .insm-av{width:74px;height:74px;border-radius:50%;object-fit:cover;background:#ddd;flex:none;box-shadow:0 0 0 3px #fff,0 6px 18px rgba(0,0,0,.18)}
+  .insm-av.ph{display:grid;place-items:center;font-size:28px;font-weight:800;color:#fff;background:linear-gradient(135deg,#EF5E1E,#C6432D)}
+  .insm-nm{font-size:19px;font-weight:800;line-height:1.25}
+  .insm-h{font-size:13px;color:var(--muted);font-weight:700;direction:ltr;text-align:right}
+  .insm-x{position:absolute;top:12px;left:14px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(0,0,0,.08);
+          font-size:20px;cursor:pointer;color:var(--ink)}
+  .insm-bd{padding:18px 22px 22px;display:flex;flex-direction:column;gap:16px}
+  .insm-bio{font-size:13.5px;line-height:1.7;color:var(--ink);white-space:pre-line;background:rgba(127,127,140,.07);border-radius:14px;padding:11px 14px}
+  .insm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+  .insm-grid .ins-k{padding:11px 8px}
+  .insm-grid .ins-k b{font-size:19px}
+  .insm-sec{font-size:13px;font-weight:800;color:var(--muted);margin-bottom:-6px}
+  .insm-vids{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .insm-vc{border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;background:rgba(127,127,140,.04)}
+  .insm-vc .ins-v{border-radius:0;aspect-ratio:9/14}
+  .insm-vc .ins-meta{padding:8px 9px;font-size:11.5px;font-weight:700;display:flex;flex-direction:column;gap:4px}
+  .insm-vc .ins-meta .ins-t{color:var(--ink);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:31px}
+  .insm-vc .ins-meta .ins-n{display:flex;gap:9px;color:var(--muted);direction:ltr;justify-content:flex-end;flex-wrap:wrap}
+  .insm-ft{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted);font-weight:700}
+  .insm-btn{border:0;border-radius:11px;padding:9px 14px;font-weight:800;font-size:12.5px;cursor:pointer;background:#171319;color:#fff}
+  .insm-btn.light{background:rgba(127,127,140,.14);color:var(--ink)}
+  .insm-prog{direction:rtl;height:10px;border-radius:99px;background:rgba(127,127,140,.15);overflow:hidden}
+  .insm-prog i{display:block;height:100%;background:linear-gradient(90deg,#EF5E1E,#D5FF2A);border-radius:99px}
+  .insm-tb{width:100%;border-collapse:collapse;font-size:12.5px}
+  .insm-tb th,.insm-tb td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:center}
+  .insm-tb th{color:var(--muted);font-weight:800;font-size:11.5px}
+  .insm-tb td:first-child{text-align:right;font-weight:800}
+  .insm-warn{background:rgba(220,53,69,.1);border:1px solid rgba(220,53,69,.3);color:#b02a37;border-radius:12px;padding:10px 12px;font-size:12.5px;font-weight:700}
+
+  /* ── v2: مستوى + نشاط + وصول + شريط فيديوهات ── */
+  .ins-top{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}
+  .ins-tier{font-size:11px;font-weight:900;letter-spacing:.2px;padding:4px 10px;border-radius:999px;color:#fff;
+            background:linear-gradient(135deg,#EF5E1E,#C6432D);box-shadow:0 4px 12px rgba(239,94,30,.28);display:inline-flex;gap:5px;align-items:center}
+  .ins-tier.mega{background:linear-gradient(135deg,#171319,#4a2a6a)}
+  .ins-tier.macro{background:linear-gradient(135deg,#C6432D,#8E2DE2)}
+  .ins-tier.mid{background:linear-gradient(135deg,#EF5E1E,#F7A23B)}
+  .ins-tier.micro{background:linear-gradient(135deg,#1F9D55,#7BC74D)}
+  .ins-tier.nano{background:linear-gradient(135deg,#2F80ED,#56CCF2)}
+  .ins-act{font-size:11px;font-weight:800;color:var(--muted);display:inline-flex;gap:5px;align-items:center}
+  .ins-dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:#bbb}
+  .ins-dot.g{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.18)}
+  .ins-dot.y{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.18)}
+  .ins-dot.r{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.15)}
+  .ins-k i{display:block;font-style:normal;font-size:10px;font-weight:800;margin-top:3px;white-space:nowrap}
+  .ins-k i.top{color:#15803d} .ins-k i.ok{color:#b45309} .ins-k i.low{color:var(--muted)}
+  body.dark .ins-k i.top{color:#4ade80} body.dark .ins-k i.ok{color:#fbbf24}
+  .ins-reach{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:800;color:var(--muted)}
+  .ins-reach .ins-rb{flex:1;height:7px;border-radius:99px;background:rgba(127,127,140,.16);overflow:hidden;direction:rtl}
+  .ins-reach .ins-rb i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#EF5E1E,#D5FF2A)}
+  .ins-reach b{color:var(--ink);direction:ltr}
+  .ins-strip{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px;scrollbar-width:thin}
+  .ins-strip .ins-v{flex:0 0 31%;scroll-snap-align:start}
+  .ins-v .ins-vd{position:absolute;top:5px;right:5px;font-size:9.5px;font-weight:800;color:#fff;background:rgba(0,0,0,.45);
+             padding:1px 6px;border-radius:99px;backdrop-filter:blur(4px)}
+  .ins-v .ins-pl{position:absolute;inset:0;display:grid;place-items:center;opacity:0;transition:opacity .2s}
+  .ins-v .ins-pl span{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.92);display:grid;place-items:center;color:#171319;font-size:13px;padding-left:2px}
+  .ins-v:hover .ins-pl{opacity:1}
+  .insm-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+  .insm-er{border-radius:14px;padding:12px 14px;font-size:13px;font-weight:700;line-height:1.7;
+           background:linear-gradient(120deg,rgba(213,255,42,.20),rgba(239,94,30,.06));border:1px solid rgba(140,170,0,.25)}
+  .insm-er b{font-size:15px}
+  .insm-bars{display:flex;flex-direction:column;gap:7px}
+  .insm-bar{display:grid;grid-template-columns:minmax(0,1fr) 2fr auto;gap:10px;align-items:center;font-size:12px;font-weight:700}
+  .insm-bar .ins-bt{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink)}
+  .insm-bar .ins-bb{height:10px;border-radius:99px;background:rgba(127,127,140,.14);overflow:hidden;direction:rtl}
+  .insm-bar .ins-bb i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#EF5E1E,#F7A23B)}
+  .insm-bar .ins-bv{direction:ltr;color:var(--muted);min-width:44px;text-align:left}
+  .insm-src{font-size:11.5px;color:var(--muted);font-weight:700}
+  .insm-fx{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto}
+  .insm-fxr{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;font-size:12px;border:1px solid var(--line);
+            border-radius:12px;padding:8px 10px}
+  .insm-fxr.undone{opacity:.45}
+  .insm-fxr .ins-w{color:var(--muted);font-size:11px}
+  .insm-fxr button{border:0;border-radius:9px;padding:6px 10px;font-weight:800;font-size:11.5px;cursor:pointer;background:rgba(127,127,140,.14);color:var(--ink)}
+  @media (max-width:640px){ .insm-hd{padding:16px} .insm-bd{padding:14px} .insm-av{width:60px;height:60px} }
+</style>
+
+<div id="insModal" onclick="if(event.target.id==='insModal') insClose()"><div class="insm" id="insBox"></div></div>
+
+<script>
+(function(){
+  'use strict';
+  const EP = FN_BASE + '/profile-insights';
+  const CACHE = new Map();          // uid → { d, t }
+  const PENDING = new Set();
+  let timer = null, stopped = false;
+
+  const COUNTRY = {SA:'السعودية',AE:'الإمارات',EG:'مصر',KW:'الكويت',QA:'قطر',BH:'البحرين',OM:'عُمان',JO:'الأردن',
+    LB:'لبنان',IQ:'العراق',SY:'سوريا',PS:'فلسطين',YE:'اليمن',MA:'المغرب',DZ:'الجزائر',TN:'تونس',LY:'ليبيا',SD:'السودان',
+    TR:'تركيا',US:'أمريكا',GB:'بريطانيا',FR:'فرنسا',DE:'ألمانيا',CA:'كندا',IN:'الهند',PK:'باكستان'};
+  const LANG = {ar:'عربي',en:'English',fr:'Français',tr:'Türkçe'};
+  const PLAT_AR = {instagram:'انستجرام',tiktok:'تيك توك',snapchat:'سناب شات'};
+
+  const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const safeUrl = u => /^https:\/\//i.test(String(u||'')) ? String(u) : '';
+  const flag = cc => /^[A-Z]{2}$/.test(cc||'') ? String.fromCodePoint(...[...cc].map(c => 127397 + c.charCodeAt(0))) : '🌍';
+  const n = v => (v == null || v === '' || isNaN(Number(v))) ? null : Number(v);
+  const big = v => { v = n(v); if (v == null) return '—'; if (v >= 1e9) return (v/1e9).toFixed(1).replace(/\.0$/,'')+'B';
+    if (v >= 1e6) return (v/1e6).toFixed(1).replace(/\.0$/,'')+'M'; if (v >= 1e3) return (v/1e3).toFixed(1).replace(/\.0$/,'')+'K'; return String(Math.round(v)); };
+  const ago = iso => { if (!iso) return ''; const d = (Date.now() - Date.parse(iso)) / 864e5;
+    if (d < 1/24) return 'من دقايق'; if (d < 1) return 'من ' + Math.round(d*24) + ' ساعة'; if (d < 2) return 'امبارح';
+    if (d < 30) return 'من ' + Math.round(d) + ' يوم'; return 'من ' + Math.round(d/30) + ' شهر'; };
+  // ok → خلاص · مش مؤكد → 10 دقايق · في الطابور → دقيقة ونص
+  const fresh = e => !!e && (e.d && e.d.st === 'ok' ? true
+                       : (Date.now() - e.t) < (e.d ? 90000 : 600000));
+
+  async function post(body){
+    const r = await fetch(EP, { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(Object.assign({ token: SESSION && SESSION.token }, body)) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) { stopped = true; throw new Error('session'); }
+    if (!j.ok) throw new Error(j.error || 'failed');
+    return j.result;
+  }
+
+
+  // ─── المستوى / التفاعل مقارنةً بحجمه / النشاط / الوصول ───
+  function tierOf(f){ f = n(f) || 0;
+    if (f >= 1e6) return ['mega','ميجا']; if (f >= 5e5) return ['macro','ماكرو']; if (f >= 1e5) return ['mid','متوسط'];
+    if (f >= 1e4) return ['micro','مايكرو']; return ['nano','نانو']; }
+  // متوسطات السوق للتفاعل حسب المنصة والحجم: [كويس، ممتاز]
+  function erBench(plat, f){ f = n(f) || 0;
+    if (plat === 'tiktok') return f >= 1e5 ? [2.5, 6] : [4, 9];
+    if (plat === 'snapchat') return null;
+    if (f >= 1e6) return [0.6, 1.8]; if (f >= 1e5) return [1, 2.5]; if (f >= 1e4) return [1.5, 3.5]; return [3, 6]; }
+  function erRate(plat, f, er){ const b = erBench(plat, f); er = n(er); if (!b || er == null) return null;
+    if (er >= b[1]) return ['top','🔥 ممتاز لحجمه', b]; if (er >= b[0]) return ['ok','👍 كويس', b]; return ['low','أقل من المتوسط', b]; }
+  function activity(lp){ if (!lp) return null; const d = (Date.now() - Date.parse(lp)) / 864e5;
+    if (d <= 7) return ['g','نشط']; if (d <= 30) return ['y','نشاط قليل']; return ['r','مش نشط']; }
+  const fmtPct = v => { v = n(v); if (v == null) return '—'; return (v >= 10 ? v.toFixed(0) : v.toFixed(2).replace(/\.?0+$/,'')) + '%'; };
+
+  // ─── الطلب: دفعة واحدة للكروت القريبة من الشاشة ───
+  function want(uid){
+    if (!uid || stopped) return;
+    const e = CACHE.get(uid);
+    if (e && fresh(e)) { paintUid(uid); return; }
+    PENDING.add(uid);
+    if (!timer) timer = setTimeout(flush, 140);
+  }
+  async function flush(){
+    timer = null;
+    if (stopped || !(SESSION && SESSION.token)) return;
+    const uids = [...PENDING].slice(0, 60);
+    uids.forEach(u => PENDING.delete(u));
+    if (!uids.length) return;
+    try {
+      const res = await post({ uids });
+      const now = Date.now();
+      for (const u of uids) { CACHE.set(u, { d: res[u] || null, t: now }); paintUid(u); }
+    } catch (e) { /* بهدوء — نحاول تاني لما الكارت يترسم */ }
+    if (PENDING.size && !timer) timer = setTimeout(flush, 140);
+  }
+
+  function cardsOf(uid){
+    try { return document.querySelectorAll('#grid .card[data-uid="' + CSS.escape(uid) + '"]'); } catch (e) { return []; }
+  }
+  function paintUid(uid){ const e = CACHE.get(uid); cardsOf(uid).forEach(el => paint(el, e && e.d)); }
+
+  // ─── الرسم على الكارت ───
+  function paint(card, d){
+    if (!d) return;
+    const sig = (d.at || '') + '|' + (d.st || '') + '|' + (d.q ? 1 : 0);
+    if (card.dataset.ins === sig) return;
+    card.dataset.ins = sig;
+    const old = card.querySelector('.ins'); if (old) old.remove();
+
+    // 🖼️ الصورة الدائمة مكان الحرف/الخلفية الفاضية
+    if (d.av) swapAvatar(card, d.av);
+
+    const ok = d.st === 'ok';
+    const admin = (typeof isAdminSession === 'function') && isAdminSession();
+    const plat = String(card.dataset.uid || '').split(':')[0];
+    const fol = n(d.fo) || n(((typeof CREATORS !== 'undefined' && CREATORS.find(x => x.uid === card.dataset.uid)) || {}).followers);
+    let html = '';
+    if (ok) {
+      // 🏷️ المستوى + 🟢 النشاط
+      const t = tierOf(fol), a = activity(d.lp);
+      html += '<div class="ins-top"><span class="ins-tier ' + t[0] + '">⭐ ' + t[1] + '</span>'
+           + (a ? '<span class="ins-act"><span class="ins-dot ' + a[0] + '"></span>' + a[1] + ' · آخر بوست ' + h(ago(d.lp)) + '</span>' : '')
+           + '</div>';
+      const tiles = [];
+      if (n(d.vw)) tiles.push(['متوسط المشاهدات', big(d.vw), 'hot', '']);
+      if (n(d.er) != null) {
+        const r = erRate(plat, fol, d.er);
+        tiles.push(['التفاعل', fmtPct(d.er), r && r[0] === 'top' ? 'hot' : '', r ? '<i class="' + r[0] + '">' + r[1] + '</i>' : '']);
+      }
+      if (n(d.lk)) tiles.push(['متوسط اللايك', big(d.lk), '', '']);
+      if (tiles.length < 3 && n(d.pc)) tiles.push(['بوست', big(d.pc), '', '']);
+      if (tiles.length < 3 && n(d.tl)) tiles.push(['إجمالي اللايكات', big(d.tl), '', '']);
+      if (tiles.length) html += '<div class="ins-stats">' + tiles.slice(0, 3).map(x =>
+        '<div class="ins-k ' + x[2] + '"><b>' + h(x[1]) + '</b><span>' + h(x[0]) + '</span>' + x[3] + '</div>').join('') + '</div>';
+      // 📈 الوصول = متوسط المشاهدات ÷ المتابعين
+      if (n(d.vw) && fol) {
+        const reach = n(d.vw) / fol * 100;
+        html += '<div class="ins-reach" title="متوسط المشاهدات ÷ المتابعين"><span>📈 الوصول</span><span class="ins-rb"><i style="width:'
+             + Math.max(3, Math.min(100, reach)) + '%"></i></span><b>' + fmtPct(reach) + '</b></div>';
+      }
+    }
+    const chips = chipList(d, ok);
+    if (!ok && d.q) chips.unshift('<span class="ins-c wait">⏳ بنجيب بياناته دلوقتي</span>');
+    if (!ok && !d.q && admin && d.st === 'not_business') chips.unshift('<span class="ins-c muted">🔒 حساب شخصي — إنستجرام مابيدّيش داتا</span>');
+    if (chips.length) html += '<div class="ins-chips">' + chips.join('') + '</div>';
+    const vids = ok && Array.isArray(d.tv) ? d.tv : [];
+    if (vids.length) html += '<div class="ins-strip">' + vids.map(vidTile).join('') + '</div>';
+    if (ok) html += '<button class="ins-more" type="button" data-ins-open>📊 كل البيانات' + (vids.length ? ' والفيديوهات (' + vids.length + ')' : '') + '</button>';
+    if (!html) return;
+
+    const box = document.createElement('div');
+    box.className = 'ins';
+    box.innerHTML = html;
+    const anchor = card.querySelector('.fol');
+    if (anchor) anchor.insertAdjacentElement('afterend', box);
+    else { const b = card.querySelector('.body'); if (b) b.appendChild(box); }
+  }
+
+  function chipList(d, ok){
+    const c = [];
+    if (d.cc) c.push('<span class="ins-c">' + flag(d.cc) + ' ' + h(COUNTRY[d.cc] || d.cc) + '</span>');
+    if (Array.isArray(d.lg) && d.lg.length) c.push('<span class="ins-c">🗣️ ' + d.lg.map(x => h(LANG[x] || x)).join(' · ') + '</span>');
+    if (d.g === 'f') c.push('<span class="ins-c">👩 بنت</span>');
+    if (d.g === 'm') c.push('<span class="ins-c">👨 ولد</span>');
+    if (ok && d.vf) c.push('<span class="ins-c ok">✔ موثّق</span>');
+    return c;
+  }
+
+  function vidTile(v){
+    const url = safeUrl(v.url), th = safeUrl(v.thumbnail_url);
+    const stat = n(v.views) ? '▶ ' + big(v.views) : (n(v.likes) ? '♥ ' + big(v.likes) : '');
+    return '<a class="ins-v" href="' + h(url || '#') + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="' + h(v.title || '') + '">'
+      + (th ? '<img src="' + h(th) + '" loading="lazy" decoding="async" alt="" onerror="this.remove()">' : '<span class="ins-nt">▶</span>')
+      + (v.posted_at ? '<span class="ins-vd">' + h(ago(v.posted_at).replace('من ', '')) + '</span>' : '')
+      + '<span class="ins-pl"><span>▶</span></span>'
+      + (stat ? '<span class="ins-vv">' + h(stat) + '</span>' : '') + '</a>';
+  }
+
+  function swapAvatar(card, av){
+    const src = safeUrl(av); if (!src) return;
+    const img = '<img class="cover" src="' + h(src) + '" loading="lazy" decoding="async" alt="" onerror="this.remove()">';
+    const fb = card.querySelector('.poster .pfallback');
+    if (fb) { fb.outerHTML = '<img class="pcover" src="' + h(src) + '" loading="lazy" decoding="async" alt="" onerror="this.remove()">'; return; }
+    const shotFb = card.querySelector('.media.shot .pfallback');
+    if (shotFb) { shotFb.outerHTML = img; return; }
+    const m = card.querySelector('.media.snap, .media.fb');
+    if (m && !m.querySelector('img.cover')) {
+      m.insertAdjacentHTML('afterbegin', img + '<div class="ovl soft"></div>');
+      const g = m.querySelector('.ghost'); if (g) g.style.display = 'none';
+    }
+  }
+
+  // ─── النافذة: كل البيانات + الفيديوهات ───
+  window.insClose = function(){ const m = document.getElementById('insModal'); m.classList.remove('show'); document.getElementById('insBox').innerHTML = ''; };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = document.getElementById('insModal'); if (m && m.classList.contains('show')) insClose(); } });
+
+  function openProfile(uid){
+    const e = CACHE.get(uid); const d = e && e.d; if (!d) return;
+    const c = (typeof CREATORS !== 'undefined' && CREATORS.find(x => x.uid === uid)) || {};
+    const plat = uid.split(':')[0];
+    const handle = String(c.handle || uid.split(':').slice(1).join(':')).replace(/^@/, '');
+    const name = d.nm || handle;
+    const av = safeUrl(d.av);
+    const admin = (typeof isAdminSession === 'function') && isAdminSession();
+    const tiles = [
+      ['متابع', big(d.fo || c.followers), ''],
+      ['متوسط المشاهدات', big(d.vw), 'hot'],
+      ['التفاعل', n(d.er) != null ? Number(d.er).toFixed(2).replace(/\.?0+$/,'') + '%' : '—', n(d.er) >= 3 ? 'hot' : ''],
+      ['متوسط اللايك', big(d.lk), ''],
+      ['متوسط الكومنت', big(d.cm), ''],
+      ['عدد البوستات', big(d.pc), ''],
+    ];
+    if (n(d.tl)) tiles.push(['إجمالي اللايكات', big(d.tl), '']);
+    if (n(d.pw)) tiles.push(['بوست/أسبوع', String(d.pw).replace(/\.?0+$/,''), '']);
+    if (d.lp) tiles.push(['آخر بوست', ago(d.lp), '']);
+    const vids = Array.isArray(d.tv) ? d.tv : [];
+
+    let html = '<div class="insm-hd"><button class="insm-x" onclick="insClose()" aria-label="إغلاق">×</button>'
+      + (av ? '<img class="insm-av" src="' + h(av) + '" alt="">' : '<div class="insm-av ph">' + h(handle.charAt(0).toUpperCase()) + '</div>')
+      + '<div style="min-width:0"><div class="insm-nm">' + h(name) + (d.vf ? ' <span style="color:#1d9bf0">✔</span>' : '') + '</div>'
+      + '<div class="insm-h">@' + h(handle) + ' · ' + h(PLAT_AR[plat] || plat) + '</div>'
+      + '<div class="insm-badges">' + (() => { const t = tierOf(d.fo || c.followers), a = activity(d.lp);
+          return '<span class="ins-tier ' + t[0] + '">⭐ ' + t[1] + ' · ' + big(d.fo || c.followers) + '</span>'
+            + (a ? '<span class="ins-act"><span class="ins-dot ' + a[0] + '"></span>' + a[1] + '</span>' : ''); })() + '</div>'
+      + '<div class="ins-chips" style="margin-top:8px">' + chipList(d, true).join('') + '</div></div></div>';
+    html += '<div class="insm-bd">';
+    if (d.bio) html += '<div class="insm-bio">' + h(d.bio) + '</div>';
+    html += '<div class="insm-grid">' + tiles.map(t => '<div class="ins-k ' + t[2] + '"><b>' + h(t[1]) + '</b><span>' + h(t[0]) + '</span></div>').join('') + '</div>';
+    // 💡 التفاعل مقارنةً باللي في حجمه + الوصول
+    {
+      const fol = n(d.fo || c.followers), r = erRate(plat, fol, d.er);
+      const reach = (n(d.vw) && fol) ? n(d.vw) / fol * 100 : null;
+      const lines = [];
+      if (r) lines.push('💬 التفاعل <b>' + fmtPct(d.er) + '</b> — ' + r[1] + ' <span style="color:var(--muted)">(المعتاد لحسابات ' + tierOf(fol)[1] + ' على ' + h(PLAT_AR[plat] || plat) + ': ' + r[2][0] + '–' + r[2][1] + '%)</span>');
+      if (reach != null) lines.push('📈 الوصول <b>' + fmtPct(reach) + '</b> — كل فيديو بيوصل لحوالي ' + fmtPct(reach) + ' من المتابعين');
+      if (lines.length) html += '<div class="insm-er">' + lines.join('<br>') + '</div>';
+    }
+    // 📊 مشاهدات أحسن الفيديوهات
+    if (vids.some(v => n(v.views))) {
+      const mx = Math.max(...vids.map(v => n(v.views) || 0)) || 1;
+      html += '<div class="insm-sec">📊 المشاهدات</div><div class="insm-bars">' + vids.filter(v => n(v.views)).map(v =>
+        '<div class="insm-bar"><span class="ins-bt">' + h(v.title || '—') + '</span><span class="ins-bb"><i style="width:' + Math.max(2, (n(v.views) / mx) * 100) + '%"></i></span><span class="ins-bv">' + big(v.views) + '</span></div>').join('') + '</div>';
+    }
+    if (vids.length) {
+      html += '<div class="insm-sec">🎬 أحسن الفيديوهات</div><div class="insm-vids">' + vids.map(v => {
+        const url = safeUrl(v.url);
+        return '<div class="insm-vc">' + vidTile(v) + '<div class="ins-meta"><div class="ins-t">' + h(v.title || '—') + '</div>'
+          + '<div class="ins-n">' + (n(v.views) ? '<span>▶ ' + big(v.views) + '</span>' : '') + (n(v.likes) ? '<span>♥ ' + big(v.likes) + '</span>' : '')
+          + (n(v.comments) ? '<span>💬 ' + big(v.comments) + '</span>' : '') + '</div>'
+          + (v.posted_at ? '<div class="ins-n" style="font-weight:600">' + h(ago(v.posted_at)) + '</div>' : '')
+          + (url ? '<a href="' + h(url) + '" target="_blank" rel="noopener" style="color:#C6432D;font-weight:800">افتح الفيديو ↗</a>' : '')
+          + '</div></div>';
+      }).join('') + '</div>';
+    }
+    html += '<div class="insm-src">المصدر: ' + ({instagram:'إنستجرام الرسمي (Meta API)', tiktok:'صفحة تيك توك العامة', snapchat:'صفحة سناب العامة'}[plat] || plat)
+          + ' · المتوسطات من آخر 12 بوست</div>';
+    html += '<div class="insm-ft"><span>🕒 البيانات اتحدّثت ' + h(ago(d.at)) + (d.web ? ' · <a href="' + h(safeUrl(d.web) || ('https://' + String(d.web).replace(/^\/+/, ''))) + '" target="_blank" rel="noopener">🔗 ' + h(String(d.web).replace(/^https?:\/\//,'').slice(0,40)) + '</a>' : '') + '</span>'
+      + '<span style="display:flex;gap:8px">'
+      + (admin ? '<button class="insm-btn light" data-ins-refresh="' + h(uid) + '">🔄 حدّث دلوقتي</button>' : '')
+      + (c.url && c.url !== '#' ? '<a class="insm-btn" href="' + h(c.url) + '" target="_blank" rel="noopener" style="text-decoration:none">افتح الحساب ↗</a>' : '')
+      + '</span></div></div>';
+    document.getElementById('insBox').innerHTML = html;
+    document.getElementById('insModal').classList.add('show');
+  }
+
+  document.addEventListener('click', async ev => {
+    const o = ev.target.closest && ev.target.closest('[data-ins-open]');
+    if (o) { ev.preventDefault(); ev.stopPropagation(); const card = o.closest('.card'); if (card) openProfile(card.dataset.uid); return; }
+    const r = ev.target.closest && ev.target.closest('[data-ins-refresh]');
+    if (r) {
+      ev.preventDefault(); r.disabled = true; r.textContent = '⏳ ...';
+      try { await post({ op: 'refresh', uid: r.getAttribute('data-ins-refresh') }); r.textContent = '✅ اتحط في أول الطابور — دقايق وهيتحدّث'; }
+      catch (e) { r.textContent = '❌ ' + (e.message || 'مانفعش'); r.disabled = false; }
+    }
+  }, true);
+
+  // ─── حالة جمع البيانات (للأدمن) ───
+  window.openInsightsStatus = async function(){
+    const box = document.getElementById('insBox');
+    box.innerHTML = '<div class="insm-hd"><button class="insm-x" onclick="insClose()">×</button><div class="insm-nm">📊 بيانات البروفايلات</div></div><div class="insm-bd">⏳ بنحمّل...</div>';
+    document.getElementById('insModal').classList.add('show');
+    let s;
+    try { s = await post({ op: 'status' }); } catch (e) { box.querySelector('.insm-bd').textContent = '❌ ' + e.message; return; }
+    const st = s.state || {}, done = s.done || {}, q = s.queue || {};
+    const totalOk = Object.values(done).reduce((a, x) => a + (x.ok || 0), 0);
+    const inApi = s.in_api_now || 0;
+    const pct = inApi ? Math.min(100, Math.round(totalOk / inApi * 100)) : 0;
+    let warn = '';
+    for (const p of ['instagram', 'tiktok', 'snapchat']) {
+      const until = st['enrich2_pause_' + p];
+      if (until && Date.parse(until) > Date.now()) {
+        const why = st['enrich2_pause_reason_' + p] || '';
+        warn += '<div class="insm-warn">⏸️ ' + h(PLAT_AR[p]) + ' واقف مؤقتًا لحد ' + h(new Date(until).toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'}))
+             + ' — ' + h(why) + (/TOKEN/.test(why) ? '<br>🔑 توكن ميتا محتاج يتجدد (META_IG_TOKEN في Supabase).' : '') + '</div>';
+      }
+    }
+    const row = p => {
+      const d = done[p] || {}, qq = q[p] || {};
+      return '<tr><td>' + h(PLAT_AR[p]) + '</td><td><b>' + (d.ok || 0).toLocaleString() + '</b></td><td>' + ((d.not_business || 0) + (d.not_found || 0) + (d.private || 0)).toLocaleString()
+        + '</td><td>' + ((d.error || 0) + (d.blocked || 0)).toLocaleString() + '</td><td>' + ((qq.urgent || 0)).toLocaleString() + '</td><td>' + ((qq.waiting || 0) + (qq.retry_later || 0)).toLocaleString() + '</td></tr>';
+    };
+    box.querySelector('.insm-bd').innerHTML = warn
+      + '<div><div style="display:flex;justify-content:space-between;font-weight:800;margin-bottom:6px"><span>اتجابت بيانات ' + totalOk.toLocaleString() + ' من ' + inApi.toLocaleString() + ' مؤكد</span><span>' + pct + '%</span></div><div class="insm-prog"><i style="width:' + pct + '%"></i></div></div>'
+      + '<div class="insm-grid">'
+      + '<div class="ins-k"><b>' + (s.with_avatar || 0).toLocaleString() + '</b><span>صورة دائمة</span></div>'
+      + '<div class="ins-k"><b>' + (s.with_videos || 0).toLocaleString() + '</b><span>بفيديوهات</span></div>'
+      + '<div class="ins-k hot"><b>' + (s.last_24h || 0).toLocaleString() + '</b><span>آخر 24 ساعة</span></div>'
+      + '<div class="ins-k"><b>' + h(ago(s.last_ok_at) || '—') + '</b><span>آخر واحد</span></div></div>'
+      + '<table class="insm-tb"><tr><th>المنصة</th><th>✅ تمام</th><th>🔒 شخصي/مش موجود</th><th>⚠️ هيتعاد</th><th>⚡ مؤكد جديد</th><th>⏳ في الطابور</th></tr>'
+      + row('instagram') + row('tiktok') + row('snapchat') + '</table>'
+      + '<div class="insm-ft"><span>⚡ أي حد بيتأكد بيتجاب له في دقايق · وكل بروفايل بيتحدّث تلقائي كل ' + h(st.enrich2_refresh_days || 7) + ' أيام</span>'
+      + '<button class="insm-btn light" onclick="openInsightsStatus()">🔄 تحديث</button></div>'
+      + '<div id="insFx"><div class="insm-sec">📝 التصحيحات التلقائية</div><div style="padding:10px 0;color:var(--muted)">⏳ ...</div></div>';
+    loadFixes();
+  };
+
+  // 📝 التصحيحات: الدولة / الـ niche اللي اتغيّرت من بيانات المنصة — وتترجع بدوسة
+  const NICHE_LBL = {fashion:'فاشن',luxury:'لاكشري',moms:'عائلة وأمومة',sports:'رياضة ولياقة',food:'طعام وطبخ',gaming:'جيمنج',business:'أعمال',tech:'تقنية',entertainment:'ترفيه',other:'أخرى'};
+  async function loadFixes(){
+    const box = document.getElementById('insFx'); if (!box) return;
+    let r; try { r = await post({ op: 'corrections', limit: 80 }); } catch (e) { box.innerHTML = ''; return; }
+    const lbl = (f, v) => v == null || v === '' ? '—' : (f === 'niche' ? (NICHE_LBL[v] || v) : v);
+    box.innerHTML = '<div class="insm-sec">📝 التصحيحات التلقائية — ' + (r.total || 0).toLocaleString() + ' (دولة ' + (r.country || 0).toLocaleString() + ' · niche ' + (r.niche || 0).toLocaleString() + ')</div>'
+      + '<div class="insm-fx" style="margin-top:10px">' + ((r.rows || []).map(x =>
+        '<div class="insm-fxr' + (x.undone_at ? ' undone' : '') + '"><span>' + (x.field === 'country' ? '🌍' : '🏷️') + '</span>'
+        + '<div><b>@' + h(String(x.uid).split(':').slice(1).join(':')) + '</b> · ' + h(lbl(x.field, x.old_value)) + ' ← <b>' + h(lbl(x.field, x.new_value)) + '</b>'
+        + '<div class="ins-w">' + h(x.reason || '') + ' · ' + h(ago(x.at)) + '</div></div>'
+        + (x.undone_at ? '<span class="ins-w">اترجع</span>' : '<button data-ins-undo="' + h(x.id) + '">↩️ رجّع</button>') + '</div>').join('')
+        || '<div style="color:var(--muted);padding:8px 0">لسه مفيش تصحيحات.</div>') + '</div>';
+  }
+  document.addEventListener('click', async ev => {
+    const b = ev.target.closest && ev.target.closest('[data-ins-undo]'); if (!b) return;
+    ev.preventDefault(); b.disabled = true; b.textContent = '⏳';
+    try { await post({ op: 'undo', id: Number(b.getAttribute('data-ins-undo')) }); b.closest('.insm-fxr').classList.add('undone'); b.outerHTML = '<span class="ins-w">اترجع ✓</span>'; }
+    catch (e) { b.textContent = '❌'; b.disabled = false; }
+  }, true);
+
+  // ─── المراقبة: أي كارت يترسم → نجيب بياناته لما يقرّب يظهر ───
+  const io = ('IntersectionObserver' in window) ? new IntersectionObserver(entries => {
+    for (const en of entries) if (en.isIntersecting) { io.unobserve(en.target); want(en.target.dataset.uid); }
+  }, { rootMargin: '700px 0px' }) : null;
+
+  function track(card){
+    const uid = card.dataset && card.dataset.uid; if (!uid) return;
+    const e = CACHE.get(uid);
+    if (e && e.d && fresh(e)) { paint(card, e.d); return; }
+    if (io) io.observe(card); else want(uid);
+  }
+  function scan(root){
+    if (!root || root.nodeType !== 1) return;
+    if (root.classList.contains('card')) track(root);
+    else root.querySelectorAll && root.querySelectorAll('.card[data-uid]').forEach(track);
+  }
+  // ⏳ اللي في الطابور وظاهرين على الشاشة → نبص عليهم كل دقيقة لحد ما بياناتهم توصل
+  setInterval(() => {
+    if (stopped || document.hidden) return;
+    for (const [uid, e] of CACHE) {
+      if (e.d && e.d.q && e.d.st !== 'ok' && cardsOf(uid).length) { CACHE.delete(uid); want(uid); }
+    }
+  }, 60000);
+
+  function boot(){
+    const grid = document.getElementById('grid'); if (!grid) return;
+    new MutationObserver(muts => { for (const m of muts) m.addedNodes.forEach(scan); }).observe(grid, { childList: true, subtree: true });
+    scan(grid);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
 </script>
 
 </body>
