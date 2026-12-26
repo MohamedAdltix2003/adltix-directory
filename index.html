@@ -7549,6 +7549,7 @@
     <button class="admin-btn secondary" onclick="openMailSettings()">📧 تقارير الإيميل</button>
     <button class="admin-btn secondary" onclick="exportCSV()">⬇️ تصدير النتائج</button>
     <button class="admin-btn secondary" onclick="openInsightsStatus()">📊 بيانات البروفايلات</button>
+    <button class="admin-btn secondary" onclick="openUsernameReview()">🔎 مراجعة اليوزرات<span class="rv-n" id="insRvN" style="display:none"></span></button>
     <span class="spacer"></span>
     <span style="font-size:12px;color:var(--muted);font-weight:600">👤 <span id="adminName">أدمن</span></span>
   </div>
@@ -24946,10 +24947,49 @@ function toggleTheme(){ applyTheme(document.body.classList.contains('dark')?'lig
   .insm-fxr.undone{opacity:.45}
   .insm-fxr .ins-w{color:var(--muted);font-size:11px}
   .insm-fxr button{border:0;border-radius:9px;padding:6px 10px;font-weight:800;font-size:11.5px;cursor:pointer;background:rgba(127,127,140,.14);color:var(--ink)}
+
+  /* ── 🔎 مراجعة اليوزرات ── */
+  .insm.wide{width:min(1240px,100%)}
+  .rv-flt{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .rv-flt button{border:1px solid var(--line);background:rgba(255,255,255,.7);border-radius:999px;padding:6px 12px;font-weight:800;font-size:12px;cursor:pointer;color:var(--ink)}
+  body.dark .rv-flt button{background:rgba(255,255,255,.06)}
+  .rv-flt button.on{background:#171319;color:#fff;border-color:#171319}
+  .rv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+  .rv-card{border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;background:#fff;
+           transition:opacity .35s,transform .35s;box-shadow:0 4px 16px rgba(60,30,20,.05)}
+  body.dark .rv-card{background:#211c24}
+  .rv-card.gone{opacity:0;transform:scale(.96)}
+  .rv-hd{display:flex;align-items:center;gap:8px;justify-content:space-between}
+  .rv-h{font-weight:900;font-size:15px;direction:ltr;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rv-pl{font-size:10.5px;font-weight:900;color:#fff;padding:3px 9px;border-radius:999px;flex:none}
+  .rv-meta{font-size:11.5px;color:var(--muted);font-weight:700;display:flex;flex-wrap:wrap;gap:4px 10px}
+  .rv-why{font-size:12px;font-weight:800;border-radius:10px;padding:7px 10px}
+  .rv-why.not_found{background:rgba(239,68,68,.1);color:#b91c1c}
+  .rv-why.not_business{background:rgba(245,158,11,.12);color:#92400e}
+  .rv-why.error{background:rgba(127,127,140,.12);color:var(--muted)}
+  body.dark .rv-why.not_found{color:#fca5a5} body.dark .rv-why.not_business{color:#fcd34d}
+  .rv-shots{display:flex;gap:6px;overflow-x:auto}
+  .rv-shots button{all:unset;cursor:zoom-in;flex:0 0 auto;width:78px;height:104px;border-radius:10px;overflow:hidden;background:#eee;position:relative}
+  .rv-shots img{width:100%;height:100%;object-fit:cover;display:block}
+  .rv-shots span{position:absolute;inset:auto 0 0 0;font-size:9.5px;font-weight:800;color:#fff;background:linear-gradient(0deg,rgba(0,0,0,.7),transparent);padding:8px 4px 3px;text-align:center}
+  .rv-noshot{font-size:11.5px;color:var(--muted);font-weight:700}
+  .rv-fix{display:flex;gap:6px}
+  .rv-fix input{flex:1;min-width:0;border:1px solid var(--line);border-radius:11px;padding:9px 11px;font-size:13px;direction:ltr;background:transparent;color:var(--ink)}
+  .rv-btns{display:flex;flex-wrap:wrap;gap:6px}
+  .rv-btns .insm-btn{padding:8px 11px;font-size:12px}
+  .rv-btn-ok{background:#15803d!important}
+  .rv-btn-fix{background:linear-gradient(135deg,#EF5E1E,#C6432D)!important}
+  .rv-msg{font-size:12px;font-weight:800}
+  .rv-more{display:flex;justify-content:center;margin-top:6px}
+  #rvLight{position:fixed;inset:0;z-index:140;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;cursor:zoom-out}
+  #rvLight.show{display:flex}
+  #rvLight img{max-width:94vw;max-height:92vh;border-radius:12px}
+  .admin-btn .rv-n{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:#ef4444;color:#fff;font-size:11px;font-weight:900;margin-inline-start:4px}
   @media (max-width:640px){ .insm-hd{padding:16px} .insm-bd{padding:14px} .insm-av{width:60px;height:60px} }
 </style>
 
 <div id="insModal" onclick="if(event.target.id==='insModal') insClose()"><div class="insm" id="insBox"></div></div>
+<div id="rvLight" onclick="this.classList.remove('show')"><img alt=""></div>
 
 <script>
 (function(){
@@ -25072,7 +25112,10 @@ function toggleTheme(){ applyTheme(document.body.classList.contains('dark')?'lig
     }
     const chips = chipList(d, ok);
     if (!ok && d.q) chips.unshift('<span class="ins-c wait">⏳ بنجيب بياناته دلوقتي</span>');
-    if (!ok && !d.q && admin && d.st === 'not_business') chips.unshift('<span class="ins-c muted">🔒 حساب شخصي — إنستجرام مابيدّيش داتا</span>');
+    if (!ok && admin && (d.st === 'not_business' || d.st === 'not_found' || d.st === 'error'))
+      chips.unshift('<span class="ins-c wait" style="cursor:pointer" onclick="openUsernameReview()">⚠️ '
+        + (d.st === 'not_found' ? 'الحساب مش موجود' : d.st === 'not_business' ? 'إنستجرام شخصي أو يوزر غلط' : 'مش قادرين نوصله')
+        + ' — في 🔎 مراجعة اليوزرات</span>');
     if (chips.length) html += '<div class="ins-chips">' + chips.join('') + '</div>';
     const vids = ok && Array.isArray(d.tv) ? d.tv : [];
     if (vids.length) html += '<div class="ins-strip">' + vids.map(vidTile).join('') + '</div>';
@@ -25122,7 +25165,7 @@ function toggleTheme(){ applyTheme(document.body.classList.contains('dark')?'lig
   }
 
   // ─── النافذة: كل البيانات + الفيديوهات ───
-  window.insClose = function(){ const m = document.getElementById('insModal'); m.classList.remove('show'); document.getElementById('insBox').innerHTML = ''; };
+  window.insClose = function(){ const m = document.getElementById('insModal'); m.classList.remove('show'); const b = document.getElementById('insBox'); b.innerHTML = ''; b.classList.remove('wide'); };
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = document.getElementById('insModal'); if (m && m.classList.contains('show')) insClose(); } });
 
   function openProfile(uid){
@@ -25264,6 +25307,108 @@ function toggleTheme(){ applyTheme(document.body.classList.contains('dark')?'lig
     ev.preventDefault(); b.disabled = true; b.textContent = '⏳';
     try { await post({ op: 'undo', id: Number(b.getAttribute('data-ins-undo')) }); b.closest('.insm-fxr').classList.add('undone'); b.outerHTML = '<span class="ins-w">اترجع ✓</span>'; }
     catch (e) { b.textContent = '❌'; b.disabled = false; }
+  }, true);
+
+
+  // ═══ 🔎 مراجعة اليوزرات ═══
+  const RV = { kind: null, offset: 0, rows: [], total: 0, by: {} };
+  const RV_WHY = { not_found: '❌ الحساب مش موجود على المنصة — غالبًا اليوزر غلط',
+                   not_business: '🔒 إنستجرام: حساب شخصي أو اليوزر غلط',
+                   error: '⚠️ مش قادرين نوصله بعد كذا محاولة' };
+  const PCOL = { instagram: '#E1306C', tiktok: '#111', snapchat: '#E6C200' };
+  const profUrl = r => safeUrl(r.url) || (r.platform === 'instagram' ? 'https://www.instagram.com/' : r.platform === 'tiktok' ? 'https://www.tiktok.com/@' : 'https://www.snapchat.com/add/') + String(r.handle || '').replace(/^@/, '');
+  async function rvBadge(){
+    try {
+      if (!(typeof isAdminSession === 'function' && isAdminSession())) return;
+      const r = await post({ op: 'review_list', limit: 1 });
+      const el = document.getElementById('insRvN'); if (!el) return;
+      const t = r.total || 0; el.textContent = t ? t.toLocaleString() : ''; el.style.display = t ? '' : 'none';
+    } catch (e) {}
+  }
+  setTimeout(rvBadge, 2500); setInterval(() => { if (!document.hidden) rvBadge(); }, 300000);
+
+  window.openUsernameReview = async function(kind){
+    const box = document.getElementById('insBox');
+    box.classList.add('wide');
+    RV.kind = kind || null; RV.offset = 0; RV.rows = [];
+    box.innerHTML = '<div class="insm-hd" style="flex-direction:column;align-items:stretch"><button class="insm-x" onclick="insClose()">×</button>'
+      + '<div class="insm-nm">🔎 مراجعة اليوزرات</div>'
+      + '<div class="insm-src" style="margin-top:4px">حسابات مؤكدة بس ماقدرناش نجيب بياناتها — <b>مش بتروح للـ API</b> لحد ما تصحّحها أو تأكد إنها صح. أول ما تصحّح، البيانات بتتجاب في دقايق وبيرجع للـ API.</div>'
+      + '<div class="rv-flt" id="rvFlt"></div></div><div class="insm-bd"><div class="rv-grid" id="rvGrid"><div style="color:var(--muted)">⏳ بنحمّل...</div></div><div class="rv-more" id="rvMore"></div></div>';
+    document.getElementById('insModal').classList.add('show');
+    await rvLoad(true);
+  };
+  async function rvLoad(reset){
+    let r;
+    try { r = await post({ op: 'review_list', kind: RV.kind, limit: 40, offset: RV.offset }); }
+    catch (e) { document.getElementById('rvGrid').innerHTML = '<div class="insm-warn">❌ ' + h(e.message) + '</div>'; return; }
+    RV.total = r.total || 0; RV.by = r.by_kind || {};
+    const all = Object.values(RV.by).reduce((a, b) => a + b, 0);
+    const f = [[null, 'الكل', all], ['not_found', '❌ مش موجود', RV.by.not_found || 0],
+               ['not_business', '🔒 إنستجرام شخصي/غلط', RV.by.not_business || 0], ['error', '⚠️ مش قادرين نوصله', RV.by.error || 0]];
+    document.getElementById('rvFlt').innerHTML = f.filter(x => x[0] === null || x[2]).map(x =>
+      '<button class="' + (RV.kind === x[0] ? 'on' : '') + '" data-rv-kind="' + (x[0] || '') + '">' + x[1] + ' · ' + x[2].toLocaleString() + '</button>').join('');
+    const grid = document.getElementById('rvGrid');
+    if (reset) grid.innerHTML = '';
+    const rows = r.rows || [];
+    RV.rows = RV.rows.concat(rows);
+    if (!RV.rows.length) grid.innerHTML = '<div style="padding:30px;text-align:center;color:var(--muted);font-weight:800">🎉 مفيش حاجة محتاجة مراجعة دلوقتي</div>';
+    grid.insertAdjacentHTML('beforeend', rows.map(rvCard).join(''));
+    RV.offset += rows.length;
+    document.getElementById('rvMore').innerHTML = RV.offset < RV.total
+      ? '<button class="insm-btn light" data-rv-more>⬇️ اعرض كمان (' + (RV.total - RV.offset).toLocaleString() + ')</button>' : '';
+  }
+  function rvCard(r){
+    const hd = String(r.handle || r.uid.split(':').slice(1).join(':')).replace(/^@/, '');
+    const shots = (r.shots || []).filter(x => safeUrl(x.url));
+    return '<div class="rv-card" data-rv-uid="' + h(r.uid) + '">'
+      + '<div class="rv-hd"><a class="rv-h" href="' + h(profUrl(r)) + '" target="_blank" rel="noopener">@' + h(hd) + ' ↗</a>'
+      + '<span class="rv-pl" style="background:' + (PCOL[r.platform] || '#666') + '">' + h(PLAT_AR[r.platform] || r.platform) + '</span></div>'
+      + '<div class="rv-meta">' + (r.name ? '<span>👤 ' + h(r.name) + '</span>' : '') + (n(r.followers) ? '<span>👥 ' + big(r.followers) + '</span>' : '')
+      + (r.staff ? '<span>🙋 ' + h(r.staff) + '</span>' : '') + (r.location ? '<span>📍 ' + h(r.location) + '</span>' : '') + '</div>'
+      + '<div class="rv-why ' + h(r.kind) + '">' + (RV_WHY[r.kind] || h(r.kind)) + '</div>'
+      + (shots.length ? '<div class="rv-shots">' + shots.map(x => '<button type="button" data-rv-shot="' + h(x.url) + '"><img src="' + h(x.url) + '" loading="lazy" alt=""><span>'
+          + h(x.staff || '') + ' · ' + h(ago(x.ts).replace('من ', '')) + '</span></button>').join('') + '</div>'
+        : '<div class="rv-noshot">📷 مفيش إثبات مرفوع للحساب ده</div>')
+      + '<div class="rv-fix"><input placeholder="الصق اللينك أو اليوزر الصح…" autocomplete="off"><button class="insm-btn rv-btn-fix" data-rv-fix>✏️ صحّح</button></div>'
+      + '<div class="rv-btns"><button class="insm-btn rv-btn-ok" data-rv-mark="confirmed_ok">✅ الحساب صح</button>'
+      + '<button class="insm-btn light" data-rv-mark="dismissed">🗑️ مش هنستخدمه</button></div>'
+      + '<div class="rv-msg"></div></div>';
+  }
+  function rvDone(card, msg){
+    card.querySelector('.rv-msg').textContent = msg;
+    setTimeout(() => { card.classList.add('gone'); setTimeout(() => card.remove(), 380); }, 700);
+    RV.total = Math.max(0, RV.total - 1); rvBadge();
+  }
+  document.addEventListener('click', async ev => {
+    const t = ev.target.closest ? ev.target : null; if (!t) return;
+    const k = t.closest('[data-rv-kind]');
+    if (k) { ev.preventDefault(); RV.kind = k.getAttribute('data-rv-kind') || null; RV.offset = 0; RV.rows = []; await rvLoad(true); return; }
+    if (t.closest('[data-rv-more]')) { ev.preventDefault(); await rvLoad(false); return; }
+    const sh = t.closest('[data-rv-shot]');
+    if (sh) { ev.preventDefault(); const L = document.getElementById('rvLight'); L.querySelector('img').src = sh.getAttribute('data-rv-shot'); L.classList.add('show'); return; }
+    const fx = t.closest('[data-rv-fix]');
+    if (fx) {
+      ev.preventDefault();
+      const card = fx.closest('.rv-card'), inp = card.querySelector('input'), link = inp.value.trim();
+      if (link.length < 3) { inp.focus(); card.querySelector('.rv-msg').textContent = '✋ الصق اللينك أو اليوزر الصح الأول'; return; }
+      fx.disabled = true; fx.textContent = '⏳';
+      try {
+        const r = await post({ op: 'review_fix', uid: card.getAttribute('data-rv-uid'), link });
+        rvDone(card, '✅ اتصحح لـ @' + String(r.handle || '').replace(/^@/, '') + ' — بياناته هتتجاب في دقايق وهيرجع للـ API');
+      } catch (e) { fx.disabled = false; fx.textContent = '✏️ صحّح'; card.querySelector('.rv-msg').textContent = '❌ ' + e.message; }
+      return;
+    }
+    const mk = t.closest('[data-rv-mark]');
+    if (mk) {
+      ev.preventDefault();
+      const card = mk.closest('.rv-card'), st = mk.getAttribute('data-rv-mark');
+      mk.disabled = true;
+      try {
+        await post({ op: 'review_mark', uid: card.getAttribute('data-rv-uid'), state: st });
+        rvDone(card, st === 'confirmed_ok' ? '✅ اتأكد — رجع للـ API' : '🗑️ اتشال');
+      } catch (e) { mk.disabled = false; card.querySelector('.rv-msg').textContent = '❌ ' + e.message; }
+    }
   }, true);
 
   // ─── المراقبة: أي كارت يترسم → نجيب بياناته لما يقرّب يظهر ───
